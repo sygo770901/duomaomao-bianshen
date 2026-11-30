@@ -34,11 +34,11 @@ await allWait(() => __ph.state?.players?.length === 3, null, 20000);
 const ids = { A: await myId(A), B: await myId(B), C: await myId(C) };
 
 // 1. 大廳：三張地圖、選福貓辦公室同步、預設 4 分鐘
-ok('大廳有三個地圖按鈕', (await Promise.all(pages.map(p => p.evaluate(() => [...document.querySelectorAll('#mapPick .mapBtn')].map(b => b.dataset.map).join()))) ).every(v => v === 'home,office,lucky'));
+ok('大廳有地圖按鈕', (await Promise.all(pages.map(p => p.evaluate(() => [...document.querySelectorAll('#mapPick .mapBtn')].map(b => b.dataset.map).join()))) ).every(v => v === 'home,office,lucky,house2'));
 const btnBox = await C.evaluate(() => [...document.querySelectorAll('#mapPick .mapBtn')].map(b => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.width]; }));
-ok('手機上三個按鈕都在畫面內', btnBox.every(([l, r, w]) => l >= 0 && r <= 390 + .5 && w > 60), JSON.stringify(btnBox));
+ok('手機上地圖按鈕都在畫面內', btnBox.every(([l, r, w]) => l >= 0 && r <= 390 + .5 && w > 60), JSON.stringify(btnBox));
 await A.click('#mapPick .mapBtn[data-map="lucky"]');
-await allWait(() => __ph.curMap === 'lucky' && __ph.mapGroupVisible('lucky') && !__ph.mapGroupVisible('office') && !__ph.mapGroupVisible('home'));
+await allWait(() => __ph.curMap === 'lucky' && __ph.mapGroupVisible('lucky') && !__ph.mapGroupVisible('office') && !__ph.mapGroupVisible('home') && !__ph.mapGroupVisible('house2'));
 ok('房主選福貓辦公室 → 所有人同步', (await Promise.all(pages.map(p => p.evaluate(() => document.querySelector('#mapPick .mapBtn.sel')?.dataset.map)))).every(v => v === 'lucky'));
 ok('非房主看到「地圖：🐱 福貓辦公室・LUCKY CAT 總部」', /福貓辦公室・LUCKY CAT 總部/.test(await B.textContent('#mapLabel')), await B.textContent('#mapLabel'));
 ok('福貓辦公室預設找人 4 分鐘', (await st(A)).seekMs === 240000 && /4 分鐘/.test(await B.textContent('#seekTimeVal')), await B.textContent('#seekTimeVal'));

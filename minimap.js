@@ -194,8 +194,18 @@ export function createMinimap({ root, getLayout, getPose, isHudOn, isTouch }) {
       bctx.fillStyle = hi ? 'rgba(90,40,16,.92)' : 'rgba(90,61,43,.72)';
       bctx.fillText(text, cx, cy);
     }
+    if (layout.floorLabel) {
+      const lab = layout.floorLabel;
+      bctx.font = '700 11px system-ui, "Noto Sans TC", sans-serif';
+      const tw = bctx.measureText(lab).width;
+      const bx = w - tw - 14, by = 6;
+      bctx.fillStyle = 'rgba(90,61,43,.82)';
+      bctx.beginPath(); bctx.roundRect(bx, by, tw + 10, 16, 6); bctx.fill();
+      bctx.fillStyle = '#fff8ee'; bctx.textAlign = 'left'; bctx.textBaseline = 'middle';
+      bctx.fillText(lab, bx + 5, by + 8);
+    }
     bctx.restore();
-    cacheKey = [effective(), roomId || '', w, h, dpr, layout && layout.bounds.x1].join('|');
+    cacheKey = [effective(), roomId || '', w, h, dpr, layout && layout.bounds.x1, layout && layout.floorLabel || ''].join('|');
   }
 
   function paintDot() {
@@ -261,12 +271,17 @@ export function createMinimap({ root, getLayout, getPose, isHudOn, isTouch }) {
   function tick(force) {
     applyChrome();
     if (!isHudOn()) return;
+    // 只在兩層樓透天自動跟著樓層換圖；不要覆蓋測試或呼叫端用 setMap 指定的其他地圖。
+    const fresh = typeof getLayout === 'function' ? getLayout() : layout;
+    if (fresh && layout && layout.floorLabel && fresh.floorLabel && fresh.floorLabel !== layout.floorLabel) {
+      layout = fresh; force = true;
+    }
     const e = effective();
     if (e === 'off') return;
     const pose = getPose();
     const nextRoom = (layout && pose) ? (roomAt(layout.rooms, pose.x, pose.z)?.id || null) : null;
     const [w, h] = cssSize();
-    const key = [e, nextRoom || '', w, h, Math.min(devicePixelRatio || 1, 2), layout && layout.bounds.x1].join('|');
+    const key = [e, nextRoom || '', w, h, Math.min(devicePixelRatio || 1, 2), layout && layout.bounds.x1, layout && layout.floorLabel || ''].join('|');
     if (force || key !== cacheKey || w !== cssW || h !== cssH) {
       roomId = nextRoom;
       paintBase();

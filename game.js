@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LocalPeer } from './localnet.js?v=26';
-import * as OFFICE from './office.js?v=26';
-import * as LUCKY from './lucky.js?v=26';
-import { buildCompound, refineWithHeightfield } from './compound.js?v=26';
-import { createDiceTable } from './dice3d.js?v=26';
-import { computeLayout, classifyIndex } from './layout.js?v=26';
-import { createMinimap, homeMinimapLayout } from './minimap.js?v=26';
+import { LocalPeer } from './localnet.js?v=27';
+import * as OFFICE from './office.js?v=27';
+import * as LUCKY from './lucky.js?v=27';
+import { buildCompound, refineWithHeightfield } from './compound.js?v=27';
+import { createDiceTable } from './dice3d.js?v=27';
+import { computeLayout, classifyIndex } from './layout.js?v=27';
+import { createMinimap, homeMinimapLayout } from './minimap.js?v=27';
+import * as HOUSE2 from './house2.js?v=27';
 
 // ---------- 設定 ----------
 const Q = new URLSearchParams(location.search);
@@ -18,6 +19,7 @@ const CFG = {
   SEEK_MS_HOME: 180 * 1000,
   SEEK_MS_OFFICE: 300 * 1000,
   SEEK_MS_LUCKY: 240 * 1000, // 福貓辦公室：面積介於小家和新創辦公室之間 → 4 分鐘
+  SEEK_MS_HOUSE2: 240 * 1000, // 兩層樓透天：兩層可躲，預設 4 分鐘
   CHIRP_WINDOW: 60 * 1000, // 找人最後 1 分鐘開始發出聲響
   CHIRP_EVERY: 20 * 1000,
   NEAR_RANGE: 5, // 鬼附近提示最遠距離（世界單位＝公尺）
@@ -41,7 +43,7 @@ const CFG = {
 };
 const PeerImpl = Q.get('net') === 'local' ? LocalPeer : window.Peer; // ?net=local 只給自動化測試
 function defaultHideMs() { return 30 * 1000; }
-function defaultSeekMs(map) { return (map === 'office' ? CFG.SEEK_MS_OFFICE : map === 'lucky' ? CFG.SEEK_MS_LUCKY : CFG.SEEK_MS_HOME); }
+function defaultSeekMs(map) { return (map === 'office' ? CFG.SEEK_MS_OFFICE : map === 'lucky' ? CFG.SEEK_MS_LUCKY : map === 'house2' ? CFG.SEEK_MS_HOUSE2 : CFG.SEEK_MS_HOME); }
 function seekMsFor(map) {
   if (Q.get('seek')) return Math.max(1000, (+Q.get('seek') || 180) * 1000);
   return defaultSeekMs(map);
@@ -151,8 +153,10 @@ const HOME_PROP_N = PROPS.length; // 0..HOME_PROP_N-1 = 家（原本的地圖）
 PROPS.push(...OFFICE.PROPS);
 const LUCKY_START = PROPS.length; // 之後 = 福貓辦公室
 PROPS.push(...LUCKY.PROPS);
-const propMap = i => i < HOME_PROP_N ? 'home' : i < LUCKY_START ? 'office' : 'lucky';
-const WALL_PROP = new Set(['frameA', 'frameB', 'clock', 'bear', ...OFFICE.OFFICE_WALL, ...LUCKY.LUCKY_WALL]);
+const HOUSE2_START = PROPS.length;
+PROPS.push(...HOUSE2.PROPS);
+const propMap = i => i < HOME_PROP_N ? 'home' : i < LUCKY_START ? 'office' : i < HOUSE2_START ? 'lucky' : 'house2';
+const WALL_PROP = new Set(['frameA', 'frameB', 'clock', 'bear', ...OFFICE.OFFICE_WALL, ...LUCKY.LUCKY_WALL, ...HOUSE2.HOUSE2_WALL]);
 // 窗戶在牆面上的禁區 [axis, pos, tCenter, yCenter, halfT, halfY]（掛飾不可滑進去）
 let WINDOW_HOLES = [
   ['z', 8.98, 1.5, 1.55, .8, .55], ['z', 8.98, 11.0, 1.55, .8, .55],
@@ -221,8 +225,8 @@ let wallMeshes = [];  // 給鏡頭碰撞與點擊判定
 let pickProps = [];   // 每個家具的 mesh
 const propObjs = [];    // 家具 Group（index = prop id）
 let houseCeiling = [];
-const MAP_IDS = ['home', 'office', 'lucky'];
-const MAP_NAMES = { home: '🏠 溫馨小家', office: '🏢 新創辦公室', lucky: '🐱 福貓辦公室・LUCKY CAT 總部' };
+const MAP_IDS = ['home', 'office', 'lucky', 'house2'];
+const MAP_NAMES = { home: '🏠 溫馨小家', office: '🏢 新創辦公室', lucky: '🐱 福貓辦公室・LUCKY CAT 總部', house2: '🏠 兩層樓透天' };
 const MAPS = {
   home: { group: new THREE.Group(), colliders: [], wallMeshes: [], pickProps: [], ceilings: [], bounds: BOUNDS, holes: WINDOW_HOLES, hiders: HIDER_SPAWNS, seeker: SEEKER_SPAWN,
     seekers: [SEEKER_SPAWN, [5.5, -1.5]], sun: [-10, 18, 14], shadow: 16, lobbyAt: [-6, 3] },
@@ -230,6 +234,8 @@ const MAPS = {
     seekers: [OFFICE.SEEKER_SPAWN, [3.96, 1.15]], sun: [-12, 22, 16], shadow: 24, lobbyAt: [-6.2, 1.0] },
   lucky: { group: new THREE.Group(), colliders: [], wallMeshes: [], pickProps: [], ceilings: [], bounds: LUCKY.BOUNDS, holes: LUCKY.WINDOW_HOLES, hiders: LUCKY.HIDER_SPAWNS, seeker: LUCKY.SEEKER_SPAWN,
     seekers: [LUCKY.SEEKER_SPAWN, LUCKY.SEEKER_SPAWN2], sun: [-10, 24, 14], shadow: 18, lobbyAt: LUCKY.LOBBY_AT },
+  house2: { group: new THREE.Group(), colliders: [], wallMeshes: [], pickProps: [], ceilings: [], bounds: HOUSE2.BOUNDS, holes: HOUSE2.WINDOW_HOLES, hiders: HOUSE2.HIDER_SPAWNS, seeker: HOUSE2.SEEKER_SPAWN,
+    seekers: [HOUSE2.SEEKER_SPAWN, HOUSE2.SEEKER_SPAWN2], sun: [-10, 22, 16], shadow: 20, lobbyAt: HOUSE2.LOBBY_AT },
 };
 let ROOT = MAPS.home.group, curMap = 'home';
 function useMap(id) { // 建圖時：把全域陣列指到這張圖
@@ -537,7 +543,7 @@ const loader = new GLTFLoader();
 const modelCache = {};
 async function loadModels() {
   for (const n of PROC) { const r = procModel(n); modelCache[n] = { obj: flattenModel(r.obj), size: r.size }; }
-  const names = [...new Set([...PROPS, ...DECOR, ...OFFICE.DECOR, ...LUCKY.DECOR].map(p => p[0]))].filter(n => !modelCache[n]);
+  const names = [...new Set([...PROPS, ...DECOR, ...OFFICE.DECOR, ...LUCKY.DECOR, ...HOUSE2.DECOR].map(p => p[0]))].filter(n => !modelCache[n]);
   await Promise.all(names.map(n => new Promise((res, rej) => loader.load(`models/${n}.glb`, g => {
     const inner = g.scene; inner.scale.setScalar(S); inner.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(inner); const c = bb.getCenter(new THREE.Vector3());
@@ -630,7 +636,7 @@ function placeProps() {
     g.traverse(o => o.isMesh && pickProps.push(o));
     const sz = modelCache[n].size;
     g.userData.height = sz.y; g.userData.radius = Math.max(sz.x, sz.z) / 2; g.userData.small = SMALL.has(n); g.userData.baseY = y;
-    if (y === 0) {
+    if (y === 0 || (propMap(i) === 'house2' && y > 0)) {
       const locals = (modelCache[n].cols && modelCache[n].cols.length) ? modelCache[n].cols.map(b => ({ ...b })) : null;
       g.userData.localCols = locals;
       if (locals) {
@@ -640,7 +646,7 @@ function placeProps() {
       } else {
         g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g);
         const pad = sz.y > .45 ? .08 : .02;
-        const col = { x1: bb.min.x + pad, x2: bb.max.x - pad, z1: bb.min.z + pad, z2: bb.max.z - pad, y1: 0, y2: sz.y, prop: i, small: SMALL.has(n) };
+        const col = { x1: bb.min.x + pad, x2: bb.max.x - pad, z1: bb.min.z + pad, z2: bb.max.z - pad, y1: y, y2: y + sz.y, prop: i, small: SMALL.has(n) };
         colliders.push(col); g.userData.col = col; g.userData.cols = [col];
       }
       const col0 = g.userData.col;
@@ -652,7 +658,7 @@ function placeProps() {
       g.userData.shelves = shelves;
     }
   });
-  for (const [id, list] of [['home', DECOR], ['office', OFFICE.DECOR], ['lucky', LUCKY.DECOR]]) { useMap(id);
+  for (const [id, list] of [['home', DECOR], ['office', OFFICE.DECOR], ['lucky', LUCKY.DECOR], ['house2', HOUSE2.DECOR]]) { useMap(id);
     list.forEach(([n, x, z, r, y = 0]) => {
       const g = makeModel(n); g.position.set(x, y, z); g.rotation.y = r * Math.PI / 180; addGlow(g, n);
       tagMeshes(g, { kind: 'deco' }); ROOT.add(g); g.traverse(o => o.isMesh && wallMeshes.push(o));
@@ -1754,9 +1760,20 @@ function pushSmall(x, z, y, r, dt, sprinting) {
   }
   return [x, z];
 }
+function baseFloorY(x, z, y) {
+  if (curMap !== 'house2') return 0;
+  const sy = HOUSE2.stairY(x, z);
+  if (sy != null && y >= sy - .25 && y <= sy + .55) return sy;
+  if (HOUSE2.inWell(x, z, .02)) return 0;
+  if (y >= HOUSE2.STORY - .45) return HOUSE2.STORY;
+  return 0;
+}
 function landY(x, z, y, ny, r) {
-  let top = 0, landed = ny <= 0;
-  if (ny <= 0) return { y: 0, landed: true };
+  let top = baseFloorY(x, z, y);
+  const sy = curMap === 'house2' ? HOUSE2.stairY(x, z) : null;
+  const onStair = sy != null && y >= sy - .25 && y <= sy + .55;
+  if (onStair) top = sy;
+  let landed = onStair || ny <= top + .02;
   const consider = (c, t, needSmall) => {
     if (needSmall && !canSitOnShelf()) return;
     if (!overCol(x, z, r, c)) return;
@@ -1976,6 +1993,33 @@ function camOccluded() {
   const h = rc.intersectObjects(camBlockers(), false).find(x => visibleChain(x.object) && !(ownD && isDescendant(x.object, ownD)) && !camFaded.has(x.object.userData.id));
   return h ? { by: PROPS[h.object.userData.id]?.[0], at: +h.distance.toFixed(2), camDist: +L.toFixed(2) } : null;
 }
+
+function house2Floor() { return curMap === 'house2' ? HOUSE2.playerFloor(local.y) : 1; }
+function updateHouse2Vis() {
+  updateHouse2Vis._on = true;
+  const f = house2Floor();
+  for (const m of wallMeshes) {
+    if (propMap === undefined) break;
+    const st = m.userData.story;
+    if (st == null || st === 'both' || st === 0) { m.visible = true; continue; }
+    const topDown = !!(debugCam && debugCam[0] && debugCam[0][1] > 20 && debugCam[2] !== true);
+    if (m.userData.kind === 'ceiling') { m.visible = !topDown && ((st === 1 && f === 1) || (st === 2 && f === 2)); continue; }
+    if (m.userData.kind === 'floor' && st === 2) { m.visible = f === 2; continue; }
+    // 在 1F 把 2F 牆與樓板藏起來，避免鏡頭穿 2F 地板往上看。
+    m.visible = (f === 2) || st === 1;
+  }
+  for (const g of propObjs) {
+    if (!g || g.userData.map !== 'house2') continue;
+    const py = g.userData.baseY || 0;
+    const pf = py >= HOUSE2.STORY - .2 ? 2 : 1;
+    g.visible = !(f === 1 && pf === 2);
+  }
+}
+function restoreHouse2Vis() {
+  for (const m of wallMeshes) m.visible = true;
+  for (const g of propObjs) if (g && g.userData.map === 'house2') g.visible = true;
+}
+
 function update(dt) {
   updateChirpPulses(dt);
   updateSmashFans(dt);
@@ -2033,7 +2077,7 @@ function update(dt) {
         const ny = local.y + local.vy * dt;
         const land = landY(local.x, local.z, local.y, ny, r);
         if (land.landed && local.vy <= 0) { local.y = land.y; local.vy = 0; local.grounded = true; }
-        else { local.y = Math.max(0, ny); local.grounded = false; }
+        else { local.y = Math.max(baseFloorY(local.x, local.z, local.y), ny); local.grounded = false; }
       }
     }
   }
@@ -2080,6 +2124,10 @@ function update(dt) {
     if (v.note.visible) v.note.position.y = (p.role === 'seeker' ? 1.25 : .95) + Math.sin(performance.now() / 120) * .1;
   }
 
+
+  if (curMap === 'house2') updateHouse2Vis();
+  else if (updateHouse2Vis._on) { updateHouse2Vis._on = false; restoreHouse2Vis(); }
+
   // 鏡頭
   const myV = visuals.get(net.myId);
   const dp = p?.prop >= 0 ? propObjs[p.prop]?.userData : null;
@@ -2106,7 +2154,8 @@ function update(dt) {
     for (const x of hits) if (x.distance < d + .3) camFadeMark(x.object.userData.id, now);
     camFadeSweep(now); }
   camera.position.copy(focus).addScaledVector(dir, d); camera.lookAt(focus); camFocus.copy(focus);
-  for (const c of houseCeiling) c.visible = !debugCam || debugCam[2] === true; // debugCam[2]=true：截圖時保留天花板
+  if (curMap === 'house2') updateHouse2Vis();
+  else { for (const c of houseCeiling) c.visible = !debugCam || debugCam[2] === true; } // debugCam[2]=true：截圖時保留天花板
   if (debugCam) { camera.position.set(...debugCam[0]); camera.lookAt(...debugCam[1]); }
 
   // 躲的人：準心瞄準家具
@@ -2125,7 +2174,8 @@ function update(dt) {
 let tapTargetUntil = 0, aimHoldUntil = 0;
 let debugCam = null;
 const highlight = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#ffe14d')); highlight.visible = false; scene.add(highlight);
-function inRange(id) { const o = propObjs[id]; if (!o || o.userData.smashed || (G.s?.smashed || []).includes(id)) return false; return Math.hypot(o.position.x - local.x, o.position.z - local.z) < CFG.TF_RANGE + o.userData.radius * .5; }
+function inRange(id) { const o = propObjs[id]; if (!o || o.userData.smashed || (G.s?.smashed || []).includes(id)) return false; if (curMap === 'house2' && Math.abs((o.position.y || 0) - local.y) > 2.0) return false;
+  return Math.hypot(o.position.x - local.x, o.position.z - local.z) < CFG.TF_RANGE + o.userData.radius * .5; }
 
 // ---------- 動作 ----------
 function doTransform() {
@@ -2879,11 +2929,12 @@ function loop(t) { const dt = Math.min(.1, (t - last) / 1000); last = t; update(
 useMap('home'); buildHouse(); addLights();
 useMap('office'); OFFICE.buildOfficeShell({ THREE, root: ROOT, colliders, wallMeshes, ceilings: houseCeiling, LOW, mergeGeometries });
 useMap('lucky'); LUCKY.buildLuckyShell({ THREE, root: ROOT, colliders, wallMeshes, ceilings: houseCeiling, LOW, mergeGeometries });
+useMap('house2'); HOUSE2.buildHouse2Shell({ THREE, root: ROOT, colliders, wallMeshes, ceilings: houseCeiling, LOW, mergeGeometries });
 minimap = createMinimap({
   root: $('minimap'),
   isTouch: () => isTouch,
   isHudOn: () => !$('hud').classList.contains('hidden'),
-  getLayout: (id = curMap) => id === 'lucky' ? LUCKY.minimapLayout() : id === 'office' ? OFFICE.minimapLayout() : homeMinimapLayout(),
+  getLayout: (id = curMap) => id === 'lucky' ? LUCKY.minimapLayout() : id === 'office' ? OFFICE.minimapLayout() : id === 'house2' ? HOUSE2.minimapLayout(house2Floor()) : homeMinimapLayout(),
   getPose: () => ({ x: local.x, z: local.z, yaw: cam.yaw }),
 });
 setMap('home');
@@ -2901,10 +2952,23 @@ window.__ph = { net, get state() { return G.s; }, me, evLog, local, cam, propObj
   renderInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   hasGun: id => !!visuals.get(id)?.buddy.getObjectByName('gun'), splatCount: () => splats.length, projCount: () => projectiles.size,
   disguiseYaw: id => visuals.get(id)?.disguise?.rotation.y ?? null, disguisePos: id => { const v = visuals.get(id); return v ? [v.root.position.x, v.root.position.z] : null; },
-  setDebugCam(c) { debugCam = c; },
+  setDebugCam(c) { debugCam = c; if (c) { camera.position.set(...c[0]); camera.lookAt(...c[1]); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); } },
+  hideSelf(on) { const v = visuals.get(net.myId); if (!v) return; v.root.visible = !on; if (v.buddy) v.buddy.visible = !on; if (v.disguise) v.disguise.visible = !on && v.disguise.visible; },
+  stepXZ(x, z) {
+    local.x = x; local.z = z;
+    const sy = curMap === 'house2' ? HOUSE2.stairY(x, z) : null;
+    if (sy != null && (local.y >= sy - .35 && local.y <= sy + .65 || local.y < .4)) {
+      local.y = sy;
+    } else {
+      local.y = baseFloorY(x, z, local.y);
+    }
+    local.vy = 0; local.grounded = true;
+    if (Q.get('net') === 'local' && net.myId) send({ t: 'p', x: local.x, z: local.z, y: local.y, ry: local.ry, py: local.py, pp: local.pp, mnt: local.mounted ? 1 : 0, now: Date.now() });
+    return local.y;
+  },
   teleport(x, z, y) {
     local.x = x; local.z = z;
-    if (y != null) { local.y = y; local.vy = 0; local.grounded = y <= .05; }
+    if (y != null) { local.y = y; local.vy = 0; local.grounded = true; }
     // 測試用瞬移要立刻告訴主機。背景分頁的畫面迴圈可能先不跑，閃避的座標就送不出去。
     if (Q.get('net') === 'local' && net.myId) send({ t: 'p', x: local.x, z: local.z, y: local.y, ry: local.ry, py: local.py, pp: local.pp, mnt: local.mounted ? 1 : 0, now: Date.now() });
   },
@@ -2935,7 +2999,9 @@ window.__ph = { net, get state() { return G.s; }, me, evLog, local, cam, propObj
   disguisePointLightCount: id => { const d = visuals.get(id)?.disguise; if (!d) return 0; let n = 0; d.traverse(o => { if (o.isLight) n++; }); return n; },
   buddyScale: id => visuals.get(id)?.buddy?.scale.x ?? null,
   get minimap() { return minimap; },
-  get curMap() { return curMap; }, HOME_PROP_N, LUCKY_START, LUCKY_N: LUCKY.PROPS.length, LUCKY_ROOMS: LUCKY.ROOMS, propMap, MAPS,
+  get curMap() { return curMap; }, HOME_PROP_N, LUCKY_START, LUCKY_N: LUCKY.PROPS.length, LUCKY_ROOMS: LUCKY.ROOMS, HOUSE2_START, HOUSE2_N: HOUSE2.PROPS.length, propMap, MAPS,
+  get floor() { return house2Floor(); }, stairY: (x, z) => HOUSE2.stairY(x, z), stairPath: () => HOUSE2.stairPath(), HOUSE2_STORY: HOUSE2.STORY, WELL: HOUSE2.WELL,
+  house2Bounds(floor) { const L = HOUSE2.minimapLayout(floor); return L && L.bounds; },
   mapGroupVisible: id => !!MAPS[id]?.group.visible, activePropCount: () => propObjs.filter((g, i) => propMap(i) === curMap && g.visible).length,
   colliderCount: () => colliders.length, collideAt: (x, z, r, y) => collide(x, z, y ?? 0, r ?? .33),
   // 從 (ox,oz) 射向 (tx,tz)，途中會不會先打到看得到的牆／家具，或另一個還活著的躲藏者。
