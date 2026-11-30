@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LocalPeer } from './localnet.js?v=25';
-import * as OFFICE from './office.js?v=25';
-import * as LUCKY from './lucky.js?v=25';
-import { buildCompound, refineWithHeightfield } from './compound.js?v=25';
-import { createDiceTable } from './dice3d.js?v=25';
-import { computeLayout, classifyIndex } from './layout.js?v=25';
-import { createMinimap, homeMinimapLayout } from './minimap.js?v=25';
+import { LocalPeer } from './localnet.js?v=26';
+import * as OFFICE from './office.js?v=26';
+import * as LUCKY from './lucky.js?v=26';
+import { buildCompound, refineWithHeightfield } from './compound.js?v=26';
+import { createDiceTable } from './dice3d.js?v=26';
+import { computeLayout, classifyIndex } from './layout.js?v=26';
+import { createMinimap, homeMinimapLayout } from './minimap.js?v=26';
 
 // ---------- 設定 ----------
 const Q = new URLSearchParams(location.search);
