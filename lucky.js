@@ -78,6 +78,56 @@ export const WINDOWS = WIN.map(([o, line, s, c, w, curt]) => {
 });
 export const WINDOW_HOLES = WINDOWS.map(w => w.o === 'v' ? ['x', w.x, w.z, 1.55, w.w / 2 + .05, .78] : ['z', w.z, w.x, 1.55, w.w / 2 + .05, .78]);
 export const BOUNDS = { x1: X(12) + .2, x2: X(487) - .2, z1: Z(112) + .2, z2: Z(322) - .2 };
+// 小地圖用的牆段與房間多邊形（世界座標）。只供俯視圖，不改地圖外殼。
+export function minimapLayout() {
+  const segs = [];
+  const pushSeg = (ax, ay, bx, by, kind, gaps) => {
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const gs = [...(gaps || [])].sort((a, b) => a[0] - b[0]);
+    let t = 0;
+    const emit = (t0, t1) => {
+      if (t1 - t0 < .25) return;
+      segs.push({ x1: X(ax + ux * t0), z1: Z(ay + uy * t0), x2: X(ax + ux * t1), z2: Z(ay + uy * t1), kind });
+    };
+    for (const [g0, g1] of gs) { emit(t, g0); t = g1; }
+    emit(t, len);
+  };
+  const kindOf = k => (k === 'glassB' || k === 'glassF' || k === 'grass') ? 'glass' : (k === 'out' ? 'out' : 'in');
+  for (const [[ax, ay], [bx, by], kind, o = {}] of WALLS) pushSeg(ax, ay, bx, by, kindOf(kind), o.gaps);
+  const ap = arcPts();
+  for (let i = 0; i < ap.length - 1; i++) pushSeg(ap[i][0], ap[i][1], ap[i + 1][0], ap[i + 1][1], 'out');
+  // v23 白牆／牆兼櫃子（外殼裡的隔間，讓小地圖對得上實際阻擋）
+  const boxWall = (x1, y1, x2, y2) => {
+    pushSeg(x1, y1, x2, y1, 'in'); pushSeg(x2, y1, x2, y2, 'in');
+    pushSeg(x2, y2, x1, y2, 'in'); pushSeg(x1, y2, x1, y1, 'in');
+  };
+  boxWall(233.46, 112.5, 246.69, 156.85);
+  boxWall(247.35, 112.5, 262.56, 138.5);
+  const poly = pts => pts.map(([a, b]) => [X(a), Z(b)]);
+  const rect = (x1, y1, x2, y2) => poly([[x1, y1], [x2, y1], [x2, y2], [x1, y2]]);
+  const rooms = [
+    { id: 'lift', name: '電梯廳', short: '電梯廳', poly: rect(281, 297, 385, 322) },
+    { id: 'store', name: '儲藏室', short: '儲藏室', poly: rect(421, 241, 460, 306) },
+    { id: 'equip', name: '陽台', short: '陽台', poly: rect(460, 241, 487, 306) },
+    { id: 'meeting', name: '大會議室', short: '會議室', poly: poly([[12, 304], [12, 250], [23, 239], [113, 239], [113, 304]]) },
+    { id: 'boss', name: '老闆辦公室', short: '老闆', poly: poly(BOSS) },
+    { id: 'spare', name: '機房', short: '機房', poly: poly([[168, 271], [211, 257], [211, 304], [168, 304]]) },
+    { id: 'party', name: '晶洞會客室', short: '會客室', poly: poly([[211, 257], [281, 257], [281, 297], [211, 297]]) },
+    { id: 'pantry', name: '茶水間', short: '茶水間', poly: rect(335, 268, 421, 306) },
+    { id: 'small', name: '草皮辦公區', short: '草皮', poly: poly([[434, 112], [447, 112], [459, 123], [487, 123], [487, 178], [434, 146]]) },
+    { id: 'copy', name: '影印區', short: '影印區', poly: rect(197, 112, 270, 160) },
+    { id: 'cafe', name: '福貓挖寶網', short: '挖寶網', poly: rect(278, 248, 322, 280) },
+    { id: 'entry', name: '入口區', short: '入口', poly: rect(281, 248, 335, 297) },
+    { id: 'nw', name: '小辦公室', short: '小辦公室', poly: poly([[23, 216], [36, 216], [58, 190], [121, 208], [113, 239], [23, 239]]) },
+    { id: 'arc', name: '辦公室', short: '辦公室', poly: poly([[58, 190], ...ap, [122, 151], [128, 142], [133, 180], [121, 208]]) },
+    { id: 'read', name: '閱覽區', short: '閱覽區', poly: rect(113, 180, 197, 239) },
+    { id: 'open', name: '開放辦公區', short: '辦公區', poly: poly([[197, 160], [434, 146], [487, 178], [487, 241], [421, 241], [335, 268], [281, 248], [222, 238], [197, 180]]) },
+  ];
+  const outline = poly(SHELL.concat([SHELL[0]]));
+  return { walls: segs, rooms, outline, bounds: { x1: X(12), x2: X(487), z1: Z(112), z2: Z(322) } };
+}
+
 export const HIDER_SPAWNS = [[218, 144], [255, 168], [288, 194], [300, 194], [340, 194], [232, 194], [342, 194], [250, 248]].map(([a, b]) => [X(a), Z(b)]);
 export const SEEKER_SPAWN = [X(305), Z(312)];
 export const SEEKER_SPAWN2 = [X(332), Z(312)];

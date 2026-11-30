@@ -243,3 +243,23 @@ body.touch #specBar{bottom:max(18px,env(safe-area-inset-bottom))}
 /* v13：窄手機上時間欄不要超出卡片 */
 .timeField{min-width:0}
 @media (max-width:430px){.timeField{gap:3px;padding:6px 4px}.timeField b{min-width:3.6em;font-size:13px}.timeBtn{min-width:30px}}
+
+/* ---- 小地圖（v25）---- */
+#minimap{position:absolute;z-index:13;pointer-events:auto;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(40,24,12,.35),0 0 0 2px rgba(255,250,242,.55);background:rgba(90,61,43,.35)}
+#minimap.hidden{display:none!important}
+#minimap canvas{position:absolute;left:0;top:0;display:block;pointer-events:none}
+#minimapHit{position:absolute;inset:0;padding:0;margin:0;border:0;background:transparent;box-shadow:none;min-width:0;border-radius:16px;cursor:pointer;color:transparent;text-indent:-999px;overflow:hidden}
+#minimapHit:hover{background:rgba(255,255,255,.06)}
+/* 電腦：左下，不擋右側按鈕與中央提示 */
+body:not(.touch) #minimap{left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));top:auto;right:auto}
+/* 手機：左上小塊，避開左下搖桿、右下按鈕、右上狀態列與骰盤（骰盤只在大廳） */
+body.touch #minimap{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));bottom:auto;right:auto}
+body.touch #chatFeed{left:calc(max(8px,env(safe-area-inset-left)) + var(--ph-minimap-w, 0px))}
+@media (max-width:560px){
+  body.touch #chatFeed{left:calc(max(8px,env(safe-area-inset-left)) + var(--ph-minimap-w, 0px));max-width:calc(100vw - var(--ph-minimap-w, 0px) - 196px)}
+  body.touch #hint{max-width:min(70vw,calc(100vw - 220px))}
+}
+#minimapTab{position:absolute;z-index:13;pointer-events:auto;padding:6px 10px;min-width:0;font-size:13px;background:rgba(90,61,43,.7);color:#fff;border-radius:12px;box-shadow:0 3px 0 #3d291c}
+#minimapTab.hidden{display:none!important}
+body:not(.touch) #minimapTab{left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));top:auto;right:auto}
+body.touch #minimapTab{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));bottom:auto;right:auto}

@@ -8,6 +8,7 @@ import * as LUCKY from './lucky.js?v=25';
 import { buildCompound, refineWithHeightfield } from './compound.js?v=25';
 import { createDiceTable } from './dice3d.js?v=25';
 import { computeLayout, classifyIndex } from './layout.js?v=25';
+import { createMinimap, homeMinimapLayout } from './minimap.js?v=25';
 
 // ---------- 設定 ----------
 const Q = new URLSearchParams(location.search);
@@ -241,6 +242,7 @@ function setMap(id) {
   for (const k of MAP_IDS) MAPS[k].group.visible = k === id;
   sun.position.set(...M.sun); Object.assign(sun.shadow.camera, { left: -M.shadow, right: M.shadow, top: M.shadow * .75, bottom: -M.shadow * .75 }); sun.shadow.camera.updateProjectionMatrix();
   target = null; if (typeof highlight !== 'undefined') highlight.visible = false;
+  minimap?.setMap();
 }
 for (const k of MAP_IDS) scene.add(MAPS[k].group);
 
@@ -2549,6 +2551,7 @@ function showScreen(n) {
   $('chatToggle')?.classList.toggle('hidden', n !== 'game');
   $('chatFeedToggle')?.classList.toggle('hidden', n !== 'game');
   $('chatHide')?.classList.toggle('hidden', n !== 'game');
+  minimap?.tick(true);
 }
 // ---------- v13 3D 擲骰桌 ----------
 let tray = null; try { tray = createDiceTable({ THREE, canvas: $('diceCanvas'), low: LOW, onSound: diceSound }); } catch (e) { console.warn('dice table off', e); tray = null; $('diceTray')?.classList.add('hidden'); }
@@ -2871,10 +2874,18 @@ $('timePick')?.addEventListener('click', e => {
 
 // ---------- 主迴圈 ----------
 let ready = false, last = performance.now();
-function loop(t) { const dt = Math.min(.1, (t - last) / 1000); last = t; update(dt); if (tray && !$('lobby').classList.contains('hidden')) tray.tick(dt); if (G.s && G.s.phase !== 'lobby') updateUI(); renderer.render(scene, camera); requestAnimationFrame(loop); }
+let minimap = null;
+function loop(t) { const dt = Math.min(.1, (t - last) / 1000); last = t; update(dt); if (tray && !$('lobby').classList.contains('hidden')) tray.tick(dt); if (G.s && G.s.phase !== 'lobby') updateUI(); minimap?.tick(); renderer.render(scene, camera); requestAnimationFrame(loop); }
 useMap('home'); buildHouse(); addLights();
 useMap('office'); OFFICE.buildOfficeShell({ THREE, root: ROOT, colliders, wallMeshes, ceilings: houseCeiling, LOW, mergeGeometries });
 useMap('lucky'); LUCKY.buildLuckyShell({ THREE, root: ROOT, colliders, wallMeshes, ceilings: houseCeiling, LOW, mergeGeometries });
+minimap = createMinimap({
+  root: $('minimap'),
+  isTouch: () => isTouch,
+  isHudOn: () => !$('hud').classList.contains('hidden'),
+  getLayout: (id = curMap) => id === 'lucky' ? LUCKY.minimapLayout() : id === 'office' ? OFFICE.minimapLayout() : homeMinimapLayout(),
+  getPose: () => ({ x: local.x, z: local.z, yaw: cam.yaw }),
+});
 setMap('home');
 homeMsg('載入家具中…');
 loadModels().then(() => { bakeCompounds(); placeProps(); ready = true; homeMsg(''); }).catch(e => homeMsg('載入失敗：' + e));
@@ -2923,6 +2934,7 @@ window.__ph = { net, get state() { return G.s; }, me, evLog, local, cam, propObj
   disguiseHasLight: id => { const d = visuals.get(id)?.disguise; if (!d) return false; let ok = false; d.traverse(o => { if (o.isLight || o.isSprite) ok = true; }); return ok; },
   disguisePointLightCount: id => { const d = visuals.get(id)?.disguise; if (!d) return 0; let n = 0; d.traverse(o => { if (o.isLight) n++; }); return n; },
   buddyScale: id => visuals.get(id)?.buddy?.scale.x ?? null,
+  get minimap() { return minimap; },
   get curMap() { return curMap; }, HOME_PROP_N, LUCKY_START, LUCKY_N: LUCKY.PROPS.length, LUCKY_ROOMS: LUCKY.ROOMS, propMap, MAPS,
   mapGroupVisible: id => !!MAPS[id]?.group.visible, activePropCount: () => propObjs.filter((g, i) => propMap(i) === curMap && g.visible).length,
   colliderCount: () => colliders.length, collideAt: (x, z, r, y) => collide(x, z, y ?? 0, r ?? .33),

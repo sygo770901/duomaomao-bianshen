@@ -55,8 +55,8 @@
         <li><b>🐣 躲藏者</b>：先有 30 秒躲。對著家具按「變身」，就變成那件家具；可以一直換。</li>
         <li><b>🕵️ 鬼</b>：前 30 秒閉眼，之後用顏料槍打假家具抓人。打錯會扣血，血沒了就不能射；「破壞」可砸碎面前的小家具。</li>
         <li><b>誰贏</b>：時間內全部抓到＝鬼贏；時間到還有人沒被抓，或鬼的血用完＝躲藏者贏。</li>
-        <li><b>💻 電腦</b>：WASD 走、Shift 衝刺、空白鍵跳、拖曳轉鏡頭；F 變身、Q/E 轉家具、T 噴漆；鬼點擊射擊、G 破壞；Enter 聊天。</li>
-        <li><b>📱 手機</b>：左下搖桿走路（走路時也可按跳）；按住衝刺並拖曳可一邊跑一邊轉鏡頭；點家具再按「變身」；鬼點畫面射擊。聊天是半透明小欄，送出後會自動收起。</li>
+        <li><b>💻 電腦</b>：WASD 走、Shift 衝刺、空白鍵跳、拖曳轉鏡頭；F 變身、Q/E 轉家具、T 噴漆；鬼點擊射擊、G 破壞；Enter 聊天；M 或點小地圖可放大／隱藏。</li>
+        <li><b>📱 手機</b>：左下搖桿走路（走路時也可按跳）；按住衝刺並拖曳可一邊跑一邊轉鏡頭；點家具再按「變身」；鬼點畫面射擊。左上角有小地圖（只顯示你自己）。聊天是半透明小欄，送出後會自動收起。</li>
         <li><b>👻 被抓之後</b>：自動跟著其他玩家看（←/→、Q/E 或 ◀ ▶ 換人），按 V／Tab 或「自由飛」自己到處看。只有被抓的人看得到還躲著的人（發光外框）。</li>
       </ul>
     </details>
@@ -167,6 +167,12 @@
   <div id="chatFeed" aria-live="polite"></div>
   <div id="chatHudBtns"><button type="button" id="chatToggle" class="hidden">💬 聊天</button><button type="button" id="chatFeedToggle" class="hidden">👁 訊息</button></div>
   <div id="joy"><div id="knob"></div></div>
+  <div id="minimap" class="hidden" aria-label="小地圖">
+    <canvas id="minimapBase" aria-hidden="true"></canvas>
+    <canvas id="minimapDot" aria-hidden="true"></canvas>
+    <button type="button" id="minimapHit" aria-label="切換小地圖" title="小地圖（M）"></button>
+  </div>
+  <button type="button" id="minimapTab" class="hidden" aria-hidden="true" title="顯示小地圖">地圖</button>
   <div id="endBox" class="hidden"><div id="endTitle"></div><div id="endSub"></div></div>
 </div>
 

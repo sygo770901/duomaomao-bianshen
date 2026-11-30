@@ -117,6 +117,68 @@ export const WINDOWS = WIN.map(([o, line, s, c]) => {
 });
 export const WINDOW_HOLES = WINDOWS.map(w => Math.abs(Math.sin(w.ry)) > .5 ? ['x', w.x, w.z, 1.55, .8, .55] : ['z', w.z, w.x, 1.55, .8, .55]);
 export const BOUNDS = { x1: X(135) + .2, x2: X(1850) - .2, z1: Z(95) + .2, z2: Z(1015) - .2 };
+// 小地圖用的牆段與房間多邊形（世界座標）。只供俯視圖，不改地圖外殼。
+export function minimapLayout() {
+  const segs = [];
+  const split = (x1, y1, x2, y2, gaps, kind) => {
+    const vert = Math.abs(x2 - x1) < 1;
+    const a = vert ? y1 : x1, b = vert ? y2 : x2;
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    const cuts = [[lo, lo], ...((gaps || []).map(([g0, g1]) => [Math.min(g0, g1), Math.max(g0, g1)])), [hi, hi]]
+      .sort((p, q) => p[0] - q[0]);
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const t0 = i === 0 ? cuts[i][0] : cuts[i][1], t1 = cuts[i + 1][0];
+      if (t1 - t0 < 8) continue;
+      if (vert) segs.push({ x1: X(x1), z1: Z(t0), x2: X(x2), z2: Z(t1), kind });
+      else segs.push({ x1: X(t0), z1: Z(y1), x2: X(t1), z2: Z(y2), kind });
+    }
+  };
+  for (const [x1, y1, x2, y2, gaps = [], o = {}] of WALLS) split(x1, y1, x2, y2, gaps, o.outer ? 'out' : 'in');
+  for (const [x1, y1, x2, y2, gaps = []] of GLASS) split(x1, y1, x2, y2, gaps, 'glass');
+  for (const c of CURVES) {
+    for (let i = 0; i < c.pts.length - 1; i++) {
+      const [ax, ay] = c.pts[i], [bx, by] = c.pts[i + 1];
+      segs.push({ x1: X(ax), z1: Z(ay), x2: X(bx), z2: Z(by), kind: c.glass ? 'glass' : 'in' });
+    }
+  }
+  const rect = (x1, y1, x2, y2) => [[X(x1), Z(y1)], [X(x2), Z(y1)], [X(x2), Z(y2)], [X(x1), Z(y2)]];
+  const rooms = [
+    { id: 'kitchen', name: '員工廚房', short: '廚房', poly: rect(135, 95, 295, 330) },
+    { id: 'cafe', name: '咖啡吧台', short: '吧台', poly: rect(295, 95, 350, 330) },
+    { id: 'meetBig', name: '大會議室', short: '大會議', poly: rect(135, 600, 350, 712) },
+    { id: 'wcL', name: '洗手間', short: '洗手間', poly: rect(250, 712, 350, 815) },
+    { id: 'store', name: '儲藏室', short: '儲藏室', poly: rect(350, 607, 432, 815) },
+    { id: 'game', name: '遊戲室', short: '遊戲室', poly: rect(664, 464, 785, 556) },
+    { id: 'snack', name: '零食室', short: '零食室', poly: rect(929, 457, 1038, 556) },
+    { id: 'read', name: '閱讀區', short: '閱讀區', poly: rect(929, 690, 1038, 790) },
+    { id: 'wcR', name: '洗手間', short: '洗手間', poly: rect(1035, 240, 1263, 400) },
+    { id: 'meetA', name: '會議室 A', short: '會議A', poly: rect(600, 850, 698, 1005) },
+    { id: 'meetB', name: '會議室 B', short: '會議B', poly: rect(698, 850, 796, 1005) },
+    { id: 'meetC', name: '會議室 C', short: '會議C', poly: rect(796, 850, 894, 1005) },
+    { id: 'nap', name: '休息艙', short: '休息艙', poly: rect(894, 850, 1263, 1005) },
+    { id: 'board', name: '桌遊室', short: '桌遊室', poly: rect(1440, 240, 1575, 400) },
+    { id: 'wingHall', name: '右翼大廳', short: '大廳', poly: rect(1440, 400, 1575, 580) },
+    { id: 'ping', name: '乒乓球室', short: '乒乓', poly: rect(1575, 400, 1745, 580) },
+    { id: 'meetD', name: '會議室 D', short: '會議D', poly: rect(1570, 660, 1658, 840) },
+    { id: 'meetE', name: '會議室 E', short: '會議E', poly: rect(1658, 660, 1745, 840) },
+    { id: 'print', name: '影印室', short: '影印室', poly: rect(1745, 660, 1850, 840) },
+    { id: 'recv', name: '接待大廳', short: '接待', poly: rect(1440, 660, 1570, 840) },
+    { id: 'off1', name: '小辦公室', short: '小辦', poly: rect(1570, 900, 1660, 1015) },
+    { id: 'off2', name: '小辦公室', short: '小辦', poly: rect(1660, 900, 1745, 1015) },
+    { id: 'bossOff', name: '主管辦公室', short: '主管', poly: rect(1745, 900, 1850, 1015) },
+    { id: 'loungeR', name: '休閒區', short: '休閒', poly: rect(1440, 840, 1570, 1015) },
+    { id: 'bar', name: '酒吧', short: '酒吧', poly: rect(1035, 400, 1263, 740) },
+    { id: 'open', name: '開放辦公區', short: '辦公區', poly: rect(350, 95, 1035, 530) },
+    { id: 'court', name: '中庭', short: '中庭', poly: rect(350, 530, 1035, 850) },
+    { id: 'bridgeN', name: '空橋', short: '空橋', poly: rect(1263, 470, 1440, 545) },
+    { id: 'bridgeS', name: '空橋', short: '空橋', poly: rect(1263, 660, 1440, 735) },
+    { id: 'back', name: '後場', short: '後場', poly: rect(135, 330, 350, 600) },
+    { id: 'terrace', name: '露台', short: '露台', poly: rect(250, 815, 600, 1005) },
+  ];
+  const outline = rect(135, 95, 1263, 1005);
+  return { walls: segs, rooms, outline, bounds: { x1: X(135), x2: X(1850), z1: Z(95), z2: Z(1015) } };
+}
+
 export const HIDER_SPAWNS = [[575, 588], [620, 590], [665, 592], [560, 625], [595, 622], [740, 600], [520, 590], [700, 720]].map(([a, b]) => [X(a), Z(b)]);
 export const SEEKER_SPAWN = [X(1180), Z(675)];
 // 點光源（電腦全開；手機 0 盞，用環境光）
